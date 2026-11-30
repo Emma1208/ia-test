@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ENA — Prévisions pédagogiques IA</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#1F3364">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="https://unpkg.com/docx@7.8.2/build/index.js"></script>
+<style>
+:root{--navy:#1F3364;--bg:#f4f6fa;--card:#fff;--ink:#1b2440;--muted:#66708a;--line:#dde3ee;--ok:#2e7d52;--err:#b3261e}
+*{box-sizing:border-box}body{margin:0;font:15px/1.5 system-ui,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+header{background:var(--navy);color:#fff;padding:16px 20px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px}
+header h1{font-size:18px;margin:0}.badge{font-size:12px;opacity:.85}
+nav{display:flex;background:#fff;border-bottom:1px solid var(--line);overflow-x:auto}
+nav button{border:0;background:none;padding:14px 18px;font-size:14px;color:var(--muted);cursor:pointer;white-space:nowrap;border-bottom:3px solid transparent}
+nav button.active{color:var(--navy);border-bottom-color:var(--navy);font-weight:600}
+main{max-width:980px;margin:20px auto;padding:0 16px}
+.tab{display:none}.tab.active{display:block}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px;margin-bottom:16px;box-shadow:0 2px 8px rgba(31,51,100,.05)}
+h2{font-size:17px;color:var(--navy);margin:0 0 14px}h3{font-size:15px;margin:18px 0 8px}
+label{display:block;font-size:13px;color:var(--muted);margin:10px 0 4px}
+input,select,textarea{width:100%;padding:10px;border:1px solid var(--line);border-radius:8px;font:inherit;background:#fff}
+textarea{min-height:90px;resize:vertical}
+.row{display:flex;gap:12px;flex-wrap:wrap}.row>*{flex:1;min-width:180px}
+button.act{background:var(--navy);color:#fff;border:0;border-radius:8px;padding:11px 18px;font-size:14px;cursor:pointer}
+button.act:disabled{opacity:.6;cursor:wait}.ghost{background:#eef2f9;color:var(--navy);border:1px solid var(--line);border-radius:8px;padding:10px 14px;cursor:pointer}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
+.list{padding:10px;border:1px solid var(--line);border-radius:8px;max-height:220px;overflow:auto;font-size:13px}
+.msg{margin-top:12px;font-size:13px}.ok{color:var(--ok)}.err{color:var(--err)}
+.progress{height:8px;background:#eef2f9;border-radius:4px;overflow:hidden;margin-top:12px}.progress>i{display:block;height:100%;background:var(--navy);width:0;transition:width .3s}
+.file{display:flex;justify-content:space-between;padding:8px 10px;border-bottom:1px solid var(--line);font-size:13px}
+small.hint{color:var(--muted);font-size:12px}
+</style>
+</head>
+<body>
+<header><h1>ENA — Prévisions pédagogiques</h1><span class="badge">Minga La Paix · génération IA par semaine</span></header>
+<nav>
+<button class="active" data-t="gen">Génération IA</button>
+<button data-t="import">Import documents</button>
+<button data-t="settings">Paramètres école</button>
+</nav>
+<main>
+<!-- ============ ONGLET GENERATION ============ -->
+<section class="tab active" id="gen">
+<div class="card">
+<h2>Prévision semaine par semaine</h2>
+<p class="hint">À partir du fichier de cours importé et du calendrier, l'IA produit les 5 documents de la semaine, réunis en ZIP.</p>
+<div class="row">
+<div><label>Classe</label><input id="g_classe" placeholder="ex : 4e B"></div>
+<div><label>Discipline</label><input id="g_discipline" placeholder="ex : Comptabilité"></div>
+<div><label>Durée</label><input id="g_duree" value="1 h 30"></div>
+</div>
+<div class="row">
+<div><label>Date / période de la semaine</label><input id="g_date" placeholder="ex : Semaine du 2 au 6 décembre 2026"></div>
+<div><label>Numéro de semaine</label><input id="g_semaine" type="number" min="1" value="1"></div>
+<div><label>Sujet / Thème (optionnel)</label><input id="g_theme" placeholder="laissé vide = déduit du cours"></div>
+</div>
+<label>Cours source (importé)</label>
+<select id="g_source"></select>
+<label>Référence bibliographique (livre, auteur, pages, date)</label>
+<input id="g_ref" placeholder="ex : Comptabilité générale, J. Dupont, p. 45-52, 2024">
+<label>Calendrier / planification (collé ou importé)</label>
+<textarea id="g_cal" placeholder="Collez ici le calendrier ou la répartition des chapitres de la semaine..."></textarea>
+<button class="act" id="btn_gen">Générer les 5 documents (ZIP)</button>
+<div class="progress"><i id="bar"></i></div>
+<div class="msg" id="g_msg"></div>
+</div>
+<div class="card" id="out_card" style="display:none">
+<h2>Documents générés</h2>
+<div id="out_list"></div>
+<button class="act" id="btn_zip">Télécharger le ZIP de la semaine</button>
+</div>
+</div>
+</section>
+<!-- ============ ONGLET IMPORT ============ -->
+<section class="tab" id="import">
+<div class="card">
+<h2>Importer des documents de cours</h2>
+<p class="hint">Les fichiers sont classés par classe. Ils alimentent la génération de la semaine.</p>
+<div class="row"><div><label>Classe</label><input id="i_classe" placeholder="ex : 4e B"></div>
+<div><label>Discipline</label><input id="i_discipline" placeholder="ex : Comptabilité"></div></div>
+<input type="file" id="i_file" multiple accept=".txt,.md,.html,.json,.csv">
+<button class="ghost" id="btn_import">Ajouter aux sources</button>
+<div class="msg" id="i_msg"></div>
+<h3>Sources disponibles</h3><div class="list" id="i_list"></div>
+</div>
+</section>
+<!-- ============ ONGLET PARAMETRES ============ -->
+<section class="tab" id="settings">
+<div class="card">
+<h2>Paramètres de l'école</h2>
+<label>Établissement</label><input id="s_etab" value="Minga La Paix">
+<label>Classe par défaut (conservée si non précisée)</label><input id="s_classe">
+<label>Discipline par défaut</label><input id="s_discipline">
+<label>Adresse du proxy IA (Worker)</label><input id="s_api" placeholder="https://votre-worker.workers.dev">
+<label>Clé d'application (X-App-Key, si requise)</label><input id="s_key" type="password">
+<button class="act" id="btn_save">Enregistrer</button>
+<div class="msg" id="s_msg"></div>
+<hr><p class="hint">Les documents sont générés côté serveur : la clé API de l'IA n'est jamais stockée dans cette app ni dans le dépôt.</p>
+</div>
+</section>
+</main>
+<script>
+/* ---------- etat ---------- */
+const DEF={etab:"Minga La Paix",classe:"",discipline:"",api:"",key:""};
+let S=Object.assign({},DEF), SOURCES=[], LAST=null;
+function load(){
+ try{const x=JSON.parse(localStorage.getItem('ena_ia_settings')||'{}');S=Object.assign({},DEF,x)}catch(e){}
+ try{SOURCES=JSON.parse(localStorage.getItem('ena_ia_sources')||'[]')}catch(e){}
+ try{LAST=JSON.parse(localStorage.getItem('ena_ia_last')||'null')}catch(e){}
+ fill();renderSources();
+}
+function save(){localStorage.setItem('ena_ia_settings',JSON.stringify(S));localStorage.setItem('ena_ia_sources',JSON.stringify(SOURCES));}
+function fill(){
+ s_etab.value=S.etab;s_classe.value=S.classe;s_discipline.value=S.discipline;s_api.value=S.api;s_key.value=S.key;
+ g_classe.value=S.classe;g_discipline.value=S.discipline;
+ renderSourceSelect();
+}
+/* ---------- onglets ---------- */
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
+ document.querySelectorAll('nav button').forEach(x=>x.classList.remove('active'));
+ document.querySelectorAll('.tab').forEach(x=>x.classList.remove('active'));
+ b.classList.add('active');document.getElementById(b.dataset.t).classList.add('active');
+});
+/* ---------- parametres ---------- */
+btn_save.onclick=()=>{S={etab:s_etab.value,classe:s_classe.value,discipline:s_discipline.value,api:s_api.value,key:s_key.value};save();
+ g_classe.value=S.classe;g_discipline.value=S.discipline;s_msg.innerHTML='<span class="ok">Enregistré sur cet appareil.</span>';};
+/* ---------- import ---------- */
+function renderSources(){
+ i_list.innerHTML=SOURCES.length?SOURCES.map((s,i)=>`<div class="file"><span>${esc(s.name)} <small>(${esc(s.classe)} · ${esc(s.discipline)})</small></span><button class="ghost" onclick="delSrc(${i})">✕</button></div>`).join(''):'<i>Aucune source importée.</i>';
+ renderSourceSelect();
+}
+function renderSourceSelect(){const old=g_source.value;g_source.innerHTML='<option value="">— aucune —</option>'+SOURCES.map((s,i)=>`<option value="${i}">${esc(s.name)} · ${esc(s.classe)}</option>`).join('');g_source.value=old;}
+window.delSrc=i=>{SOURCES.splice(i,1);save();renderSources();};
+btn_import.onclick=async()=>{
+ const files=[...i_file.files];if(!files.length){i_msg.textContent='Choisissez au moins un fichier.';return;}
+ for(const f of files){const txt=await f.text();SOURCES.push({name:f.name,classe:i_classe.value||S.classe,nom:i_discipline.value||S.discipline,text:txt.slice(0,200000)});}
+ save();renderSources();i_msg.innerHTML=`<span class="ok">${files.length} fichier(s) ajouté(s).</span>`;
+};
+/* ---------- generation ---------- */
+const NUMS=['I','II','III','IV','V'];
+function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
+function docFromBlocks(blocks,title){
+ const children=[new docx.Paragraph({text:title,heading:docx.HeadingType.TITLE})];
+ for(const b of blocks){
+   if(b.t==='h')children.push(new docx.Paragraph({text:b.v,heading:docx.HeadingType.HEADING_1}));
+   else if(b.t==='h2')children.push(new docx.Paragraph({text:b.v,heading:docx.HeadingType.HEADING_2}));
+   else if(b.t==='li')children.push(new docx.Paragraph({text:'• '+b.v}));
+   else children.push(new docx.Paragraph({text:b.v}));
+ }
+ return new docx.Document({sections:[{properties:{},children}]});
+}
+async function callAI(prompt){
+ if(!S.api)throw new Error(' Définissez l\'adresse du proxy IA dans Paramètres.');
+ const r=await fetch(S.api,{method:'POST',headers:{'Content-Type':'application/json','X-App-Key':S.key||''},body:JSON.stringify({prompt})});
+ if(!r.ok)throw new Error('Proxy IA HTTP '+r.status+' — '+ (await r.text()).slice(0,200));
+ const j=await r.json();return j.text||j.response||j.content||JSON.stringify(j);
+}
+function parseBlocks(text){
+ // Attendu : lignes « H: », « H2: », « - », sinon paragraphe.
+ return text.split(/\r?\n/).map(l=>l.trim()).filter(Boolean).map(l=>{
+  if(/^H:/i.test(l))return{t:'h',v:l.replace(/^H:\s*/i,'')};
+  if(/^H2:/i.test(l))return{t:'h2',v:l.replace(/^H2:\s*/i,'')};
+  if(/^[-*•]\s*/.test(l))return{t:'li',v:l.replace(/^[-*•]\s*/,'')};
+  return{t:'p',v:l};
+ });
+}
+function header(p){return [
+ {t:'p',v:'FICHE DE PRÉPARATION'},{t:'p',v:'Établissement : '+p.etab},
+ {t:'p',v:'Classe : '+p.classe},{t:'p',v:'Discipline : '+p.discipline},
+ {t:'p',v:'Durée : '+p.duree},{t:'p',v:'Date : '+p.date},
+ {t:'p',v:'Sujet de révision (vu la fois passée) : '+(p.sujet_revision||'')},
+ {t:'p',v:'Thème : '+p.theme},{t:'p',v:'Objectif opérationnel : '+(p.objectif||'')},
+ {t:'p',v:'Référence : '+p.ref}
+];}
+btn_gen.onclick=async()=>{
+ const src=SOURCES[g_source.value];
+ const p={etab:S.etab,classe:g_classe.value||S.classe||'—',discipline:g_discipline.value||S.discipline||'—',
+  duree:g_duree.value,date:g_date.value,theme:g_theme.value,ref:g_ref.value,cal:g_cal.value,
+  semaine:g_semaine.value,cours:src?src.text:''};
+ g_msg.textContent='Génération en cours…';bar.style.width='10%';btn_gen.disabled=true;
+ try{
+  const base=`Tu es un pédagogue professionnel de ${p.etab}, en RDC. Réponds EN FRANÇAIS uniquement. À partir du COURS et du CALENDRIER fournis, prépare la semaine ${p.semaine}. Classe : ${p.classe}. Discipline : ${p.discipline}. Thème : ${p.theme||'à déduire du cours'}. Référence : ${p.ref}. Calendrier : ${p.cal}. Cours : ${p.cours.slice(0,12000)}. Produis 5 sections séparées par la ligne exacte « ===DOC:n=== » (n=1..5). Chaque section utilise des lignes préfixées H: (titre), H2: (sous-titre), - (puce), sinon paragraphe. DOC 1 = FICHE DE PRÉPARATION (respecte EXACTEMENT le modèle : I. ACTIVITÉ INITIALE [1 RÉVISION méthode QUESTION ORAL 2 questions+réponses, 2 MOTIVATION SITUATION PROBLÈME 2 questions+réponses, 3 ANNONCE DU SUJET ANNONCE DIRECTE+reformulation] ; II. ACTIVITÉS PRINCIPALES [développer la matière point par point, pour chaque point : amorce + 1 question d'analyse, réponses attendues, explication complète 5 lignes minimum, représentations/graphiques/exemples/tableaux/exercices] ; SYNTHÈSE 3 questions+ résumé ; III. ACTIVITÉS DE CONTRÔLE ET D'INTÉGRATION [4 questions + corrigé]). DOC 2 = NOTE DE RÉSUMÉ COMPLÈTE (titre+infos scolaires, point du plan, thème+objectif, plan rigoureux de 5 sections avec sous-sections, 5 lignes par partie en français professionnel de manuel scolaire sans redondance, représentation visuelle par partie, référence source, explication complète, exemples pratiques actualisés et référencés, section Évaluation obligatoire + correction, 10 exercices d'application corrigés, travail à domicile 5 questions corrigées). DOC 3 = JOURNAL DE CLASSE : UNIQUEMENT un tableau à 8 colonnes et UNE ligne avec rubriques Date, Heure, Classe, Discipline, Sujet de l'interrogation, Sujet de la leçon, Tâches de l'élève, Numéro de fiche (écris les valeurs sous forme de lignes « Date : ... » etc.). DOC 4 = CAHIER DE COMPOSITION : 5 questions et corrigé. DOC 5 = CAHIER DES QUESTIONS : les 5 questions d'interrogation générale première période, 2e période, examen 1er semestre, etc., avec corrigé. Tous les documents doivent être cohérents, même thème, même discipline, niveau élève, français correct.`;
+  const txt=await callAI(base);
+  const parts=txt.split(/===\s*DOC:\s*[1-5]\s*===/).filter(x=>x.trim());
+  let names=['01_Fiche_de_preparation','02_Note_de_resume','03_Journal_de_classe','04_Cahier_de_composition','05_Cahier_des_questions'];
+  LAST={parts,names,p};localStorage.setItem('ena_ia_last',JSON.stringify(LAST));
+  out_list.innerHTML=names.map((n,i)=>`<div class="file"><span>${esc(n)}.docx</span><span>${(parts[i]||'').length} car.</span></div>`).join('');
+  out_card.style.display='block';bar.style.width='100%';g_msg.innerHTML='<span class="ok">5 documents prêts. Téléchargez le ZIP.</span>';
+ }catch(e){g_msg.innerHTML='<span class="err">'+esc(e.message)+'</span>';bar.style.width='0';}
+ finally{btn_gen.disabled=false;}
+};
+btn_zip.onclick=async()=>{
+ if(!LAST)return;btn_zip.disabled=true;g_msg.textContent='Préparation du ZIP…';
+ try{
+  const zip=new JSZip();
+  const c=LAST.p;
+  const heads=[
+   header(c).concat([{t:'h',v:'I. ACTIVITÉ INITIALE'}]),
+   [{t:'h',v:'NOTE DE RÉSUMÉ COMPLÈTE'},{t:'p',v:'Établissement : '+c.etab},{t:'p',v:'Classe : '+c.classe},{t:'p',v:'Discipline : '+c.discipline},{t:'p',v:'Date : '+c.date},{t:'p',v:'Thème : '+c.theme}],
+   [{t:'h',v:'JOURNAL DE CLASSE'},{t:'p',v:'Établissement : '+c.etab}],
+   [{t:'h',v:'CAHIER DE COMPOSITION'},{t:'p',v:'Classe : '+c.classe}],
+   [{t:'h',v:'CAHIER DES QUESTIONS'},{t:'p',v:'Discipline : '+c.discipline}]
+  ];
+  for(let i=0;i<5;i++){
+   const blocks=heads[i].concat(parseBlocks(LAST.parts[i]||''));
+   const blob=await docx.Packer.toBlob(docFromBlocks(blocks,LAST.names[i]));
+   zip.file(LAST.names[i]+'.docx',blob);
+  }
+  const b=await zip.generateAsync({type:'blob'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(b);
+  a.download='Semaine_'+String(c.semaine).padStart(2,'0')+'_'+c.classe.replace(/\s+/g,'-')+'.zip';
+  document.body.appendChild(a);a.click();a.remove();
+  g_msg.innerHTML='<span class="ok">ZIP téléchargé.</span>';
+ }catch(e){g_msg.innerHTML='<span class="err">'+esc(e.message)+'</span>';}
+ finally{btn_zip.disabled=false;}
+};
+/* PWA */
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+load();
+</script>
+</body>
+</html>
