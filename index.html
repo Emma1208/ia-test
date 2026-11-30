@@ -6,8 +6,8 @@
 <title>ENA — Prévisions pédagogiques IA</title>
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#1F3364">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
-<script src="https://unpkg.com/docx@7.8.2/build/index.js"></script>
+<script src="./jszip.min.js"></script>
+<script src="./docx.js"></script>
 <style>
 :root{--navy:#1F3364;--bg:#f4f6fa;--card:#fff;--ink:#1b2440;--muted:#66708a;--line:#dde3ee;--ok:#2e7d52;--err:#b3261e}
 *{box-sizing:border-box}body{margin:0;font:15px/1.5 system-ui,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--ink)}
@@ -143,10 +143,10 @@ btn_import.onclick=async()=>{
 const NUMS=['I','II','III','IV','V'];
 function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
 function docFromBlocks(blocks,title){
- const children=[new docx.Paragraph({text:title,heading:docx.HeadingType.TITLE})];
+ const children=[new docx.Paragraph({text:title,heading:docx.HeadingLevel.TITLE})];
  for(const b of blocks){
-   if(b.t==='h')children.push(new docx.Paragraph({text:b.v,heading:docx.HeadingType.HEADING_1}));
-   else if(b.t==='h2')children.push(new docx.Paragraph({text:b.v,heading:docx.HeadingType.HEADING_2}));
+   if(b.t==='h')children.push(new docx.Paragraph({text:b.v,heading:docx.HeadingLevel.HEADING_1}));
+   else if(b.t==='h2')children.push(new docx.Paragraph({text:b.v,heading:docx.HeadingLevel.HEADING_2}));
    else if(b.t==='li')children.push(new docx.Paragraph({text:'• '+b.v}));
    else children.push(new docx.Paragraph({text:b.v}));
  }
